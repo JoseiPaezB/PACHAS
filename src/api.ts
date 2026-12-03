@@ -8,7 +8,7 @@ const key =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 export const edition = Number(
-  import.meta.env.VITE_CENSO_EDICION || 2024
+  import.meta.env.VITE_CENSO_EDICION || 2026
 );
 
 export const supabase =
