@@ -2178,3 +2178,18 @@ body:has(.hero-with-mural) .shell {
     z-index: 3;
   }
 }
+/* PORTADA SIN MARGEN SUPERIOR */
+
+body:has(.hero-with-mural),
+body:has(.hero-with-mural) #root,
+body:has(.hero-with-mural) .shell,
+body:has(.hero-with-mural) .screen {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+
+.hero.hero-with-mural {
+  margin-top: 0 !important;
+  border-radius: 0 !important;
+  min-height: 100svh;
+}
