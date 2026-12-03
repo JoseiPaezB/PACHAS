@@ -1,5 +1,10 @@
 
-import { useEffect, useState, useRef } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 
 import {
   edition,
@@ -10,63 +15,119 @@ import {
   type Member,
   type Question,
   type Answers,
-} from './api';
+} from "./api";
+
+const muralUrl = import.meta.env.VITE_MURAL_URL;
+const introAudioUrl = import.meta.env.VITE_INTRO_AUDIO_URL;
+const signinImageUrl = import.meta.env.VITE_SIGNIN_IMAGE_URL;
+
+type SaveStatus = "idle" | "saving" | "saved" | "error";
+type QuestionFilter = "all" | "answered" | "pending";
 
 const message = (e: unknown) =>
-  typeof e === 'object' &&
-  e !== null &&
-  'message' in e
+  typeof e === "object" && e !== null && "message" in e
     ? String(e.message)
-    : 'Error de conexión';
-
-type SaveStatus =
-  | 'idle'
-  | 'saving'
-  | 'saved'
-  | 'unsaved'
-  | 'error';
-
-type QuestionFilter =
-  | 'all'
-  | 'pending'
-  | 'done';
+    : "Error de conexión";
 
 export default function App() {
   const [step, go] = useState(-2);
   const [members, M] = useState<Member[]>([]);
   const [questions, Q] = useState<Question[]>([]);
   const [me, I] = useState<Member | null>(null);
-  const [email, E] = useState('');
+  const [email, E] = useState("");
   const [votes, V] = useState<Answers>({});
   const [savedVotes, setSavedVotes] = useState<Answers>({});
   const [busy, B] = useState(false);
-  const [error, X] = useState('');
-  const [selected, S] = useState('');
+  const [error, X] = useState("");
+  const [selected, S] = useState("");
   const [ready, R] = useState(false);
 
-  // ESTADO DE GUARDADO
-
   const [saveStatus, setSaveStatus] =
-    useState<SaveStatus>('idle');
+    useState<SaveStatus>("idle");
 
-  const [lastSaved, setLastSaved] = useState('');
+  const [lastSaved, setLastSaved] = useState("");
   const [resumed, setResumed] = useState(false);
-  const [sessionEmail, setSessionEmail] = useState('');
-
-  // PANEL DE PREGUNTAS
-
+  const [sessionEmail, setSessionEmail] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
 
   const [questionFilter, setQuestionFilter] =
-    useState<QuestionFilter>('all');
+    useState<QuestionFilter>("all");
 
   const [navigationTarget, setNavigationTarget] =
     useState<number | null>(null);
 
-  // CONTROL DE AUDIO
+  const [muted, setMuted] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [muted, setMuted] = useState(false);
+
+  const introAudioRef =
+    useRef<HTMLAudioElement | null>(null);
+
+  // ==========================================
+  // AUDIO DE INTRODUCCIÓN
+  // ==========================================
+
+  useEffect(() => {
+    if (step !== -2 || !introAudioUrl || muted) return;
+
+    const audio = new Audio(introAudioUrl);
+
+    audio.volume = 0.65;
+    audio.loop = false;
+    audio.preload = "auto";
+
+    introAudioRef.current = audio;
+
+    let started = false;
+    let cancelled = false;
+    let attempting = false;
+
+    const removeListeners = () => {
+      window.removeEventListener("click", playIntro);
+      window.removeEventListener("touchend", playIntro);
+      window.removeEventListener("keydown", playIntro);
+    };
+
+    const playIntro = async () => {
+      if (started || cancelled || attempting) return;
+
+      attempting = true;
+
+      try {
+        await audio.play();
+
+        if (cancelled) {
+          audio.pause();
+          return;
+        }
+
+        started = true;
+        removeListeners();
+      } catch {
+        // El navegador puede bloquear el autoplay.
+      } finally {
+        attempting = false;
+      }
+    };
+
+    window.addEventListener("click", playIntro);
+    window.addEventListener("touchend", playIntro);
+    window.addEventListener("keydown", playIntro);
+
+    void playIntro();
+
+    return () => {
+      cancelled = true;
+      removeListeners();
+      audio.pause();
+      audio.currentTime = 0;
+      introAudioRef.current = null;
+    };
+  }, [step, muted]);
+
+  // ==========================================
+  // AUDIOS DE LOS CANDIDATOS
+  // ==========================================
 
   function stopAudio() {
     if (audioRef.current) {
@@ -86,33 +147,32 @@ export default function App() {
     audio.volume = 0.8;
     audioRef.current = audio;
 
-    audio.play().catch((error) => {
-      if (error.name !== 'AbortError') {
-        console.warn(
-          'No se pudo reproducir el audio:',
-          error
-        );
-      }
-    });
+    void audio.play().catch(() => {});
   }
 
   function toggleSound() {
-    if (!muted) stopAudio();
-    setMuted(!muted);
+    if (!muted) {
+      stopAudio();
+      introAudioRef.current?.pause();
+    }
+
+    setMuted((value) => !value);
   }
 
+  // ==========================================
   // CARGAR CATÁLOGO
+  // ==========================================
 
   useEffect(() => {
     let alive = true;
 
     loadCatalog()
-      .then((d) => {
-        if (alive) {
-          M(d.members);
-          Q(d.questions);
-          R(true);
-        }
+      .then((data) => {
+        if (!alive) return;
+
+        M(data.members);
+        Q(data.questions);
+        R(true);
       })
       .catch((e) => {
         if (alive) X(message(e));
@@ -125,209 +185,165 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    stopAudio();
 
-    return () => {
-      stopAudio();
-    };
+    return () => stopAudio();
   }, [step]);
+
+  // ==========================================
+  // PREGUNTAS Y VALIDACIONES
+  // ==========================================
 
   const total = questions.length;
   const q = questions[step];
 
-  // VALIDACIÓN DE CANDIDATOS
-
-  function validOptions(
-    question: Question,
-    memberId?: number
-  ) {
+  function validOptions(question: Question) {
     return members.filter(
-      (m) =>
-        (question.candidatos_permitidos === null ||
-          question.candidatos_permitidos.includes(m.id)) &&
-        (question.permite_autovoto ||
-          m.id !== memberId)
+      (member) =>
+        (
+          question.candidatos_permitidos === null ||
+          question.candidatos_permitidos.includes(member.id)
+        ) &&
+        (
+          question.permite_autovoto ||
+          member.id !== me?.id
+        )
     );
   }
 
-  const options = (question: Question) =>
-    validOptions(question, me?.id);
-
   function validAnswer(
     question: Question,
-    answers: Answers,
-    memberId?: number
+    answers: Answers
   ) {
-    return validOptions(question, memberId).some(
-      (m) => m.id === answers[question.id]
+    return validOptions(question).some(
+      (member) => member.id === answers[question.id]
     );
   }
 
   const count = questions.filter((question) =>
-    validAnswer(question, savedVotes, me?.id)
+    validAnswer(question, savedVotes)
   ).length;
 
   const pendingCount = total - count;
+
+  const currentUnsaved = Boolean(
+    q && votes[q.id] !== savedVotes[q.id]
+  );
 
   const hasUnsavedChanges = questions.some(
     (question) =>
       votes[question.id] !== savedVotes[question.id]
   );
 
-  const currentUnsaved = Boolean(
-    q && votes[q.id] !== savedVotes[q.id]
-  );
-
-  // ADVERTENCIA AL CERRAR CON CAMBIOS PENDIENTES
-
   useEffect(() => {
-    if (!hasUnsavedChanges && !busy) return;
+    if (!hasUnsavedChanges) return;
 
-    function handleBeforeUnload(
+    const handleBeforeUnload = (
       event: BeforeUnloadEvent
-    ) {
+    ) => {
       event.preventDefault();
-      event.returnValue = '';
-    }
+      event.returnValue = "";
+    };
 
     window.addEventListener(
-      'beforeunload',
+      "beforeunload",
       handleBeforeUnload
     );
 
     return () => {
       window.removeEventListener(
-        'beforeunload',
+        "beforeunload",
         handleBeforeUnload
       );
     };
-  }, [hasUnsavedChanges, busy]);
-
-  // CERRAR PANEL CON ESCAPE
+  }, [hasUnsavedChanges]);
 
   useEffect(() => {
-    if (!panelOpen && navigationTarget === null) {
-      return;
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !busy) {
-        if (navigationTarget !== null) {
-          setNavigationTarget(null);
-        } else {
-          setPanelOpen(false);
-        }
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) {
+        setNavigationTarget(null);
+        setPanelOpen(false);
       }
-    }
+    };
 
-    window.addEventListener(
-      'keydown',
-      handleKeyDown
-    );
+    window.addEventListener("keydown", handleEscape);
 
     return () => {
       window.removeEventListener(
-        'keydown',
-        handleKeyDown
+        "keydown",
+        handleEscape
       );
     };
-  }, [panelOpen, navigationTarget, busy]);
+  }, [busy]);
 
+  // ==========================================
   // SELECCIONAR CANDIDATO
+  // ==========================================
 
-  function selectCandidate(
-    questionId: number,
-    member: Member
-  ) {
-    if (busy) return;
+  function selectCandidate(member: Member) {
+    if (!q || busy) return;
 
     V((previous) => ({
       ...previous,
-      [questionId]: member.id,
+      [q.id]: member.id,
     }));
 
-    X('');
-
-    setSaveStatus(
-      savedVotes[questionId] === member.id
-        ? 'saved'
-        : 'unsaved'
-    );
+    X("");
+    setSaveStatus("idle");
 
     playMemberAudio(member);
   }
 
+  // ==========================================
   // INICIAR O RECUPERAR VOTACIÓN
+  // ==========================================
 
   async function enter() {
     if (busy) return;
 
     const member = members.find(
-      (m) => String(m.id) === selected
+      (item) => String(item.id) === selected
     );
 
     if (!member) {
-      X('Selecciona tu nombre');
+      X("Selecciona tu nombre.");
       return;
     }
 
-    if (!email.trim()) {
-      X('Introduce tu correo electrónico');
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail) {
+      X("Introduce tu correo electrónico.");
       return;
     }
 
     B(true);
-    X('');
+    X("");
 
     try {
-      const normalizedEmail =
-        email.trim().toLowerCase();
-
       const draft = await startBallot(
         member.id,
         normalizedEmail
       );
 
-      const recoveredAnswers =
-        draft.respuestas || {};
+      const answers = draft.respuestas || {};
 
       I(member);
       setSessionEmail(normalizedEmail);
 
-      V(recoveredAnswers);
-      setSavedVotes(recoveredAnswers);
+      V(answers);
+      setSavedVotes(answers);
 
-      setLastSaved(draft.updated_at);
-      setSaveStatus('saved');
+      setLastSaved(draft.updated_at || "");
+      setSaveStatus("idle");
 
-      setPanelOpen(false);
-      setNavigationTarget(null);
-      setQuestionFilter('all');
+      setResumed(Object.keys(answers).length > 0);
 
-      const answeredCount = questions.filter(
-        (question) =>
-          validAnswer(
-            question,
-            recoveredAnswers,
-            member.id
-          )
-      ).length;
-
-      setResumed(answeredCount > 0);
-
-      const firstUnanswered = questions.findIndex(
-        (question) =>
-          !validAnswer(
-            question,
-            recoveredAnswers,
-            member.id
-          )
+      const firstPending = questions.findIndex(
+        (question) => !answers[question.id]
       );
 
-      go(
-        firstUnanswered === -1
-          ? total
-          : firstUnanswered
-      );
+      go(firstPending === -1 ? total : firstPending);
     } catch (e) {
       X(message(e));
     } finally {
@@ -335,28 +351,25 @@ export default function App() {
     }
   }
 
+  // ==========================================
   // GUARDAR RESPUESTA EN SUPABASE
+  // ==========================================
 
-  async function persistCurrentAnswer():
-    Promise<boolean> {
-
-    if (!me || !q || busy) return false;
+  async function persistCurrentAnswer() {
+    if (!me || !q) return false;
 
     const candidateId = votes[q.id];
 
-    if (
-      !options(q).some(
-        (m) => m.id === candidateId
-      )
-    ) {
-      X('Selecciona un candidato válido');
+    if (!candidateId || !validAnswer(q, votes)) {
+      X("Selecciona un candidato válido.");
       return false;
     }
 
+    if (!currentUnsaved) return true;
+
     B(true);
-    X('');
-    setSaveStatus('saving');
-    stopAudio();
+    X("");
+    setSaveStatus("saving");
 
     try {
       const draft = await saveAnswer(
@@ -366,25 +379,18 @@ export default function App() {
         candidateId
       );
 
-      const confirmedAnswers =
-        draft.respuestas || {};
+      const answers = draft.respuestas || {};
 
-      setSavedVotes(confirmedAnswers);
-      V(confirmedAnswers);
+      V(answers);
+      setSavedVotes(answers);
 
-      setLastSaved(draft.updated_at);
-      setSaveStatus('saved');
-      setResumed(false);
+      setLastSaved(draft.updated_at || "");
+      setSaveStatus("saved");
 
       return true;
     } catch (e) {
-      setSaveStatus('error');
-
-      X(
-        'No se pudo guardar la respuesta. ' +
-          message(e) +
-          '. Intenta nuevamente.'
-      );
+      X(message(e));
+      setSaveStatus("error");
 
       return false;
     } finally {
@@ -392,40 +398,32 @@ export default function App() {
     }
   }
 
-  // NAVEGACIÓN DIRECTA
+  // ==========================================
+  // NAVEGACIÓN
+  // ==========================================
 
   function completeNavigation(target: number) {
     stopAudio();
 
-    X('');
-    setResumed(false);
     setPanelOpen(false);
     setNavigationTarget(null);
-    setSaveStatus('idle');
+    setSaveStatus("idle");
+    setResumed(false);
 
+    X("");
     go(target);
   }
 
-  // NAVEGACIÓN CON PROTECCIÓN DE CAMBIOS
-
   function navigateTo(target: number) {
-    if (busy) return;
-
-    if (target === step) {
-      setPanelOpen(false);
-      return;
-    }
+    if (busy || target === step) return;
 
     if (currentUnsaved) {
-      stopAudio();
       setNavigationTarget(target);
       return;
     }
 
     completeNavigation(target);
   }
-
-  // GUARDAR Y SALTAR A OTRA PREGUNTA
 
   async function saveAndNavigate() {
     if (navigationTarget === null || busy) return;
@@ -438,8 +436,6 @@ export default function App() {
     }
   }
 
-  // DESCARTAR CAMBIO LOCAL Y NAVEGAR
-
   function discardAndNavigate() {
     if (navigationTarget === null || busy) return;
 
@@ -448,62 +444,35 @@ export default function App() {
     completeNavigation(navigationTarget);
   }
 
-  // SIGUIENTE O SALTAR PREGUNTA
-
   async function nextQuestion() {
-    if (!me || !q || busy) return;
+    if (busy || !q) return;
 
-    const hasSelection = validAnswer(
-      q,
-      votes,
-      me.id
+    if (votes[q.id]) {
+      const success = await persistCurrentAnswer();
+
+      if (!success) return;
+    }
+
+    completeNavigation(
+      step === total - 1 ? total : step + 1
     );
-
-    // Sin candidato: saltar sin guardar.
-
-    if (!hasSelection) {
-      navigateTo(step + 1);
-      return;
-    }
-
-    // Con candidato: guardar antes de avanzar.
-
-    const success = await persistCurrentAnswer();
-
-    if (success) {
-      completeNavigation(step + 1);
-    }
   }
-
-  // IR A LA PRIMERA PREGUNTA PENDIENTE
 
   function goToFirstPending() {
-    const firstPending = questions.findIndex(
-      (question) =>
-        !validAnswer(
-          question,
-          savedVotes,
-          me?.id
-        )
+    const index = questions.findIndex(
+      (question) => !validAnswer(question, savedVotes)
     );
 
-    navigateTo(
-      firstPending === -1
-        ? total
-        : firstPending
-    );
+    navigateTo(index === -1 ? total : index);
   }
-
-  // SALIR AL INICIO
 
   function exitToHome() {
     if (busy) return;
 
     if (hasUnsavedChanges) {
       const confirmed = window.confirm(
-        'Tienes cambios sin guardar. ' +
-          'Solo se conservarán las respuestas ' +
-          'guardadas. ¿Quieres salir?'
+        "Tienes una respuesta sin guardar. " +
+        "¿Quieres salir de todos modos?"
       );
 
       if (!confirmed) return;
@@ -511,57 +480,43 @@ export default function App() {
 
     stopAudio();
 
+    I(null);
+    E("");
+    S("");
     V({});
     setSavedVotes({});
-    I(null);
-
-    setSessionEmail('');
+    setSessionEmail("");
+    setLastSaved("");
     setResumed(false);
-    setSaveStatus('idle');
-    setLastSaved('');
-
     setPanelOpen(false);
     setNavigationTarget(null);
-    setQuestionFilter('all');
+    setSaveStatus("idle");
 
-    X('');
+    X("");
     go(-2);
   }
 
+  // ==========================================
   // FINALIZAR VOTACIÓN
+  // ==========================================
 
   async function finish() {
     if (
       !me ||
+      busy ||
       count !== total ||
-      hasUnsavedChanges ||
-      busy
+      hasUnsavedChanges
     ) {
       return;
     }
 
-    const confirmed = window.confirm(
-      '¿Confirmas tu votación? ' +
-        'Después de enviarla no podrás modificar ' +
-        'ninguna respuesta.'
-    );
-
-    if (!confirmed) return;
-
     B(true);
-    X('');
-    stopAudio();
+    X("");
 
     try {
-      await finalizeBallot(
-        me.id,
-        sessionEmail
-      );
+      await finalizeBallot(me.id, sessionEmail);
 
-      setSaveStatus('idle');
-      setResumed(false);
-      setPanelOpen(false);
-
+      stopAudio();
       go(total + 1);
     } catch (e) {
       X(message(e));
@@ -570,346 +525,270 @@ export default function App() {
     }
   }
 
-  // INDICADOR DE GUARDADO
+  // ==========================================
+  // ESTADO DE GUARDADO
+  // ==========================================
 
   function renderSaveStatus() {
-    let label = 'Progreso guardado';
-    let status: SaveStatus = 'saved';
+    if (saveStatus === "saving") {
+      return (
+        <span className="save-status saving">
+          Guardando respuesta…
+        </span>
+      );
+    }
 
-    if (saveStatus === 'saving') {
-      label = 'Guardando respuesta...';
-      status = 'saving';
-    } else if (saveStatus === 'error') {
-      label = 'Error al guardar. Intenta nuevamente.';
-      status = 'error';
-    } else if (hasUnsavedChanges) {
-      label = 'Cambios pendientes de guardar';
-      status = 'unsaved';
+    if (saveStatus === "error") {
+      return (
+        <span className="save-status error">
+          No se pudo guardar
+        </span>
+      );
+    }
+
+    if (currentUnsaved) {
+      return (
+        <span className="save-status unsaved">
+          Respuesta sin guardar
+        </span>
+      );
+    }
+
+    if (saveStatus === "saved" || lastSaved) {
+      return (
+        <span className="save-status saved">
+          ✓ Progreso guardado
+        </span>
+      );
     }
 
     return (
-      <div
-        className={`save-status ${status}`}
-        role="status"
-      >
-        <span className="save-dot" />
-
-        <span>{label}</span>
-
-        {lastSaved && status === 'saved' && (
-          <span className="save-time">
-            {new Date(lastSaved).toLocaleTimeString(
-              'es',
-              {
-                hour: '2-digit',
-                minute: '2-digit',
-              }
-            )}
-          </span>
-        )}
-      </div>
+      <span className="save-status">
+        Guardado automático al avanzar
+      </span>
     );
   }
 
-  // FILTRAR PREGUNTAS DEL PANEL
+  // ==========================================
+  // PANEL DE PREGUNTAS
+  // ==========================================
 
   const filteredQuestions = questions
     .map((question, index) => ({
       question,
       index,
-      answered: validAnswer(
-        question,
-        savedVotes,
-        me?.id
-      ),
+      answered: validAnswer(question, savedVotes),
     }))
     .filter(({ answered }) => {
-      if (questionFilter === 'done') {
-        return answered;
-      }
-
-      if (questionFilter === 'pending') {
-        return !answered;
-      }
+      if (questionFilter === "answered") return answered;
+      if (questionFilter === "pending") return !answered;
 
       return true;
     });
 
-  // PANEL GENERAL DE PREGUNTAS
-
   function renderQuestionPanel() {
     return (
       <div className="question-panel">
-
-        <div className="question-panel-heading">
+        <div className="question-panel-header">
           <div>
-            <p className="eyebrow">
-              NAVEGACIÓN LIBRE
-            </p>
-
+            <p className="eyebrow">TU PROGRESO</p>
             <h3>Todas las preguntas</h3>
           </div>
 
           <button
             type="button"
-            className="panel-close"
-            disabled={busy}
-            aria-label="Cerrar panel"
+            className="back"
             onClick={() => setPanelOpen(false)}
           >
-            ×
+            Cerrar ×
           </button>
         </div>
 
         <div className="panel-stats">
-          <div className="panel-stat completed">
+          <div>
             <strong>{count}</strong>
             <span>Respondidas</span>
           </div>
 
-          <div className="panel-stat">
+          <div>
             <strong>{pendingCount}</strong>
             <span>Pendientes</span>
           </div>
-        </div>
 
-        {/* CUADRÍCULA NUMÉRICA */}
+          <div>
+            <strong>
+              {total ? Math.round((count / total) * 100) : 0}%
+            </strong>
+            <span>Completado</span>
+          </div>
+        </div>
 
         <div className="question-grid">
           {questions.map((question, index) => {
             const answered = validAnswer(
               question,
-              savedVotes,
-              me?.id
+              savedVotes
             );
-
-            const isCurrent = index === step;
-
-            const dirty =
-              votes[question.id] !==
-              savedVotes[question.id];
 
             return (
               <button
-                key={question.id}
                 type="button"
+                key={question.id}
                 disabled={busy}
-                title={question.texto}
-                aria-label={
-                  `Pregunta ${question.orden}: ` +
-                  question.texto
-                }
-                aria-current={
-                  isCurrent ? 'step' : undefined
-                }
-                className={
-                  'question-number ' +
-                  (answered ? 'answered ' : '') +
-                  (isCurrent ? 'current ' : '') +
-                  (dirty ? 'dirty' : '')
-                }
+                className={[
+                  "question-number",
+                  answered ? "answered" : "pending",
+                  index === step ? "current" : "",
+                ].join(" ")}
                 onClick={() => navigateTo(index)}
               >
-                <span>
-                  {String(question.orden).padStart(2, '0')}
-                </span>
-
-                {dirty ? (
-                  <small>•</small>
-                ) : answered ? (
-                  <small>✓</small>
-                ) : null}
+                {question.orden}
               </button>
             );
           })}
         </div>
 
-        <div className="panel-legend">
-          <span>
-            <i className="legend-dot answered" />
-            Guardada
-          </span>
-
-          <span>
-            <i className="legend-dot pending" />
-            Pendiente
-          </span>
-
-          <span>
-            <i className="legend-dot current" />
-            Actual
-          </span>
+        <div className="question-legend">
+          <span>Respondida</span>
+          <span>Pendiente</span>
+          <span>Actual</span>
         </div>
-
-        {/* FILTROS */}
 
         <div className="question-filters">
           <button
             type="button"
             className={
-              questionFilter === 'all'
-                ? 'active'
-                : ''
+              questionFilter === "all" ? "active" : ""
             }
-            onClick={() => setQuestionFilter('all')}
+            onClick={() => setQuestionFilter("all")}
           >
-            Todas ({total})
+            Todas
           </button>
 
           <button
             type="button"
             className={
-              questionFilter === 'pending'
-                ? 'active'
-                : ''
+              questionFilter === "answered" ? "active" : ""
             }
-            onClick={() =>
-              setQuestionFilter('pending')
-            }
+            onClick={() => setQuestionFilter("answered")}
           >
-            Pendientes ({pendingCount})
+            Respondidas
           </button>
 
           <button
             type="button"
             className={
-              questionFilter === 'done'
-                ? 'active'
-                : ''
+              questionFilter === "pending" ? "active" : ""
             }
-            onClick={() => setQuestionFilter('done')}
+            onClick={() => setQuestionFilter("pending")}
           >
-            Respondidas ({count})
+            Pendientes
           </button>
         </div>
-
-        {/* LISTADO DE ENUNCIADOS COMPLETOS */}
 
         <div className="question-list">
           {filteredQuestions.map(
             ({ question, index, answered }) => {
               const candidate = members.find(
-                (m) =>
-                  m.id === savedVotes[question.id]
+                (member) =>
+                  member.id === savedVotes[question.id]
               );
-
-              const isCurrent = index === step;
-
-              const dirty =
-                votes[question.id] !==
-                savedVotes[question.id];
 
               return (
                 <button
-                  key={question.id}
                   type="button"
+                  key={question.id}
                   disabled={busy}
-                  className={
-                    'question-list-item ' +
-                    (answered ? 'answered ' : '') +
-                    (isCurrent ? 'current' : '')
-                  }
+                  className={[
+                    "question-list-item",
+                    answered ? "answered" : "pending",
+                    index === step ? "current" : "",
+                  ].join(" ")}
                   onClick={() => navigateTo(index)}
                 >
                   <span className="question-list-number">
-                    {String(question.orden).padStart(2, '0')}
+                    {question.orden}
                   </span>
 
                   <span className="question-list-content">
                     <strong>{question.texto}</strong>
 
                     <small>
-                      {dirty
-                        ? 'Cambio sin guardar'
-                        : answered
-                          ? `Voto: ${candidate?.nombre}`
-                          : 'Sin responder'}
+                      {answered
+                        ? candidate?.nombre
+                        : "Sin responder"}
                     </small>
                   </span>
 
-                  <span className="question-list-icon">
-                    {dirty
-                      ? '•'
-                      : answered
-                        ? '✓'
-                        : '→'}
-                  </span>
+                  <span>{answered ? "✓" : "→"}</span>
                 </button>
               );
             }
           )}
 
-          {filteredQuestions.length === 0 && (
-            <p className="panel-empty">
-              {questionFilter === 'pending'
-                ? 'No tienes preguntas pendientes.'
-                : 'Todavía no hay respuestas guardadas.'}
+          {!filteredQuestions.length && (
+            <p className="muted">
+              No hay preguntas en este filtro.
             </p>
           )}
         </div>
 
-        {/* ACCIONES DEL PANEL */}
-
-        <div className="panel-actions">
-          {pendingCount > 0 ? (
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={goToFirstPending}
-            >
-              Ir a la primera pendiente →
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() => navigateTo(total)}
-            >
-              Revisar votación →
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy}
+          onClick={goToFirstPending}
+        >
+          {pendingCount
+            ? "Ir a la primera pendiente"
+            : "Revisar votación"}{" "}
+          →
+        </button>
       </div>
     );
   }
 
+  // ==========================================
+  // INTERFAZ PRINCIPAL
+  // ==========================================
+
   return (
     <div className="shell">
 
-      {/* HEADER */}
+      {/* HEADER: OCULTO EN LA PORTADA */}
 
-      <header>
-        <a
-          className="brand"
-          href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            exitToHome();
-          }}
-        >
-          PCHS<span> / AWARDS</span>
-        </a>
+      {step !== -2 && (
+        <header>
+          <a
+            className="brand"
+            href="#"
+            onClick={(event) => {
+              event.preventDefault();
+              exitToHome();
+            }}
+          >
+            PCHS<span> / AWARDS</span>
+          </a>
 
-        <span className="edition">
-          EDICIÓN · {edition}
-        </span>
+          <span className="edition">
+            EDICIÓN · {edition}
+          </span>
 
-        <button
-          type="button"
-          className="sound-toggle"
-          onClick={toggleSound}
-          aria-label={
-            muted
-              ? 'Activar sonido'
-              : 'Silenciar sonido'
-          }
-          aria-pressed={muted}
-        >
-          {muted ? '🔇' : '🔊'}
-        </button>
-      </header>
+          <button
+            type="button"
+            className="sound-toggle"
+            onClick={toggleSound}
+            aria-label={
+              muted ? "Activar sonido" : "Silenciar sonido"
+            }
+            title={
+              muted ? "Activar sonido" : "Silenciar sonido"
+            }
+          >
+            {muted ? "🔇" : "🔊"}
+          </button>
+        </header>
+      )}
 
       <main key={step} className="screen">
 
@@ -919,14 +798,36 @@ export default function App() {
           </p>
         )}
 
-        {/* INICIO */}
+        {/* =====================================
+            PORTADA GTA VI
+        ===================================== */}
 
         {step === -2 ? (
-          <section className="hero">
+          <section
+            className="hero hero-with-mural"
+            style={{
+              "--mural-image": muralUrl
+                ? `url("${muralUrl}")`
+                : "none",
+
+              backgroundImage: muralUrl
+                ? `linear-gradient(
+                    180deg,
+                    rgba(16, 11, 32, 0.30) 0%,
+                    rgba(16, 11, 32, 0.48) 50%,
+                    rgba(16, 11, 32, 0.95) 100%
+                  ), url("${muralUrl}")`
+                : undefined,
+            } as CSSProperties}
+          >
             <div className="orbit">
               <svg viewBox="0 0 120 120">
                 <path
-                  d="M35 20h50v35a25 25 0 0 1-50 0z M35 29H17v15a22 22 0 0 0 22 22 M85 29h18v15a22 22 0 0 1-22 22 M60 80v20 M38 103h44"
+                  d="M35 20h50v35a25 25 0 0 1-50 0z
+                     M35 29H17v15a22 22 0 0 0 22 22
+                     M85 29h18v15a22 22 0 0 1-22 22
+                     M60 80v20
+                     M38 103h44"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="4"
@@ -944,45 +845,40 @@ export default function App() {
               <em>PCHS.</em>
             </h1>
 
-            <p className="lead">
-              Cero diplomacia.
-            </p>
-
-            <div className="stats">
-              <span>
-                <strong>{total}</strong>
-                Categorías
-              </span>
-
-              <span>
-                <strong>{members.length}</strong>
-                Nominados
-              </span>
-
-            </div>
-
             <button
               className="primary"
               disabled={!ready || !total}
-              onClick={() => go(-1)}
+              onClick={() => {
+                X("");
+                go(-1);
+              }}
             >
               {ready
-                ? 'Empezar o continuar votación'
-                : 'Cargando censo…'}{' '}
+                ? "Empezar o continuar votación"
+                : "Cargando censo…"}{" "}
               →
             </button>
 
             <p className="resume-hint">
-              Tu progreso se guarda automáticamente
-              al avanzar.
+              Tu progreso se guarda automáticamente al avanzar.
             </p>
           </section>
 
+        /* =====================================
+           IDENTIFICACIÓN
+        ===================================== */
+
         ) : step === -1 ? (
-
-          /* IDENTIFICACIÓN */
-
-          <section className="identity">
+          <section className="identity identity-with-art">
+                        {signinImageUrl && (
+                <img
+                className="signin-character"
+                src={signinImageUrl}
+                alt=""
+                aria-hidden="true"
+                />
+            )}
+             <div className="identity-content">
             <p className="eyebrow">
               ANTES DE EMPEZAR
             </p>
@@ -990,13 +886,13 @@ export default function App() {
             <h2>Identifícate.</h2>
 
             <p className="lead">
-              Empieza una nueva votación o recupera
-              tu progreso.
+              Selecciona tu nombre e introduce tu correo
+              para empezar o recuperar tu votación.
             </p>
 
             <form
-              onSubmit={(e) => {
-                e.preventDefault();
+              onSubmit={(event) => {
+                event.preventDefault();
                 void enter();
               }}
             >
@@ -1007,21 +903,21 @@ export default function App() {
                   required
                   value={selected}
                   disabled={busy}
-                  onChange={(e) => {
-                    S(e.target.value);
-                    X('');
+                  onChange={(event) => {
+                    S(event.target.value);
+                    X("");
                   }}
                 >
                   <option value="">
                     Selecciona tu nombre
                   </option>
 
-                  {members.map((m) => (
+                  {members.map((member) => (
                     <option
-                      key={m.id}
-                      value={String(m.id)}
+                      key={member.id}
+                      value={String(member.id)}
                     >
-                      {m.nombre}
+                      {member.nombre}
                     </option>
                   ))}
                 </select>
@@ -1035,25 +931,25 @@ export default function App() {
                   required
                   disabled={busy}
                   value={email}
-                  placeholder="Tu correo electrónico"
-                  onChange={(e) => E(e.target.value)}
+                  autoComplete="email"
+                  placeholder="tu@email.com"
+                  onChange={(event) => {
+                    E(event.target.value);
+                    X("");
+                  }}
                 />
               </label>
 
-              <p className="resume-hint">
-                Si ya comenzaste, utiliza el mismo
-                correo para recuperar tus respuestas.
-              </p>
-
               <button
+                type="submit"
                 className="primary"
                 disabled={
                   busy || !selected || !email.trim()
                 }
               >
                 {busy
-                  ? 'Recuperando votación…'
-                  : 'Entrar al censo →'}
+                  ? "Recuperando votación…"
+                  : "Entrar al censo →"}
               </button>
             </form>
 
@@ -1064,10 +960,10 @@ export default function App() {
             >
               ← Volver
             </button>
+            </div>
           </section>
 
         ) : !me ? (
-
           <section>
             <h2>Identifícate para continuar.</h2>
 
@@ -1079,28 +975,23 @@ export default function App() {
             </button>
           </section>
 
+        /* =====================================
+           PANTALLA DE PREGUNTAS
+        ===================================== */
+
         ) : q ? (
-
-          /* PANTALLA PRINCIPAL DE VOTACIÓN */
-
           <section
             className={
-              q.categoria === 'MVP' ||
-              q.categoria === 'LVP'
-                ? 'final-round'
-                : ''
+              q.categoria === "MVP" ||
+              q.categoria === "LVP"
+                ? "final-round"
+                : ""
             }
           >
             {resumed && (
               <div className="resume-banner">
-                <strong>
-                  Bienvenido de nuevo, {me.nombre}.
-                </strong>
-
-                <span>
-                  Recuperamos {count} de {total}{' '}
-                  respuestas guardadas.
-                </span>
+                ✓ Votación recuperada.
+                Tienes {count} respuestas guardadas.
               </div>
             )}
 
@@ -1115,184 +1006,130 @@ export default function App() {
             <div className="track">
               <div
                 style={{
-                  width: `${(count / total) * 100}%`,
+                  width: `${
+                    total ? (count / total) * 100 : 0
+                  }%`,
                 }}
               />
             </div>
 
-            {renderSaveStatus()}
-
-            {/* BOTÓN PARA ABRIR EL PANEL */}
-
             <div className="question-toolbar">
-              <span>
-                {count}/{total} respondidas
-              </span>
+              {renderSaveStatus()}
 
               <button
                 type="button"
-                className="panel-toggle"
+                className="back question-panel-toggle"
                 disabled={busy}
-                aria-expanded={panelOpen}
-                onClick={() => {
-                  stopAudio();
-                  setPanelOpen(!panelOpen);
-                }}
+                onClick={() =>
+                  setPanelOpen((value) => !value)
+                }
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="16"
-                  height="16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                >
-                  <rect x="3" y="3" width="7" height="7" rx="1" />
-                  <rect x="14" y="3" width="7" height="7" rx="1" />
-                  <rect x="3" y="14" width="7" height="7" rx="1" />
-                  <rect x="14" y="14" width="7" height="7" rx="1" />
-                </svg>
-
                 {panelOpen
-                  ? 'Cerrar panel'
-                  : 'Ver todas las preguntas'}
+                  ? "Ocultar preguntas"
+                  : "Ver todas las preguntas"}
               </button>
             </div>
 
             {panelOpen && renderQuestionPanel()}
 
             <p className="eyebrow">
-              CATEGORÍA {q.orden}
+              PREGUNTA {q.orden}
             </p>
 
             <h2>{q.texto}</h2>
 
             <p className="muted">
-              Selecciona a un candidato
+              Selecciona a un candidato · {count} de {total}
+              {" "}respondidas
             </p>
 
-            {/* TARJETAS DE CANDIDATOS */}
-
             <div className="candidates">
-              {options(q).map((m) => {
-                const isSelected =
-                  votes[q.id] === m.id;
+              {validOptions(q).map((member) => (
+                <button
+                  type="button"
+                  key={member.id}
+                  disabled={busy}
+                  aria-pressed={
+                    votes[q.id] === member.id
+                  }
+                  className={
+                    "candidate " +
+                    (
+                      votes[q.id] === member.id
+                        ? "selected"
+                        : ""
+                    )
+                  }
+                  onClick={() => selectCandidate(member)}
+                >
+                  {member.foto_url ? (
+                    <img
+                      className="avatar"
+                      src={member.foto_url}
+                      alt={member.nombre}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span className="avatar">
+                      {member.nombre
+                        .slice(0, 2)
+                        .toUpperCase()}
+                    </span>
+                  )}
 
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    disabled={busy}
-                    aria-pressed={isSelected}
-                    className={
-                      'candidate character-card ' +
-                      (isSelected ? 'selected' : '')
-                    }
-                    onClick={() =>
-                      selectCandidate(q.id, m)
-                    }
-                  >
-                    <div className="character-image">
+                  <strong>{member.nombre}</strong>
 
-                      <span className="character-placeholder">
-                        {m.nombre
-                          .slice(0, 2)
-                          .toUpperCase()}
-                      </span>
-
-                      {m.foto_url && (
-                        <img
-                          src={m.foto_url}
-                          alt={m.nombre}
-                          loading="eager"
-                          draggable={false}
-                          onError={(e) => {
-                            e.currentTarget.style.display =
-                              'none';
-                          }}
-                        />
-                      )}
-
-                      <div className="character-gradient" />
-
-                      {isSelected && (
-                        <div className="character-selected">
-                          ✓
-                        </div>
-                      )}
-
-                      {m.audio_url && !muted && (
-                        <span className="character-audio">
-                          ♫
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="character-info">
-                      <strong>{m.nombre}</strong>
-
-                      <span className="character-status">
-                        {isSelected
-                          ? 'SELECCIONADO'
-                          : 'VOTAR'}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
+                  <span className="check">
+                    {votes[q.id] === member.id
+                      ? "✓"
+                      : "○"}
+                  </span>
+                </button>
+              ))}
             </div>
-
-            {/* NAVEGACIÓN */}
 
             <nav>
               <button
+                type="button"
                 className="back"
                 disabled={busy}
-                onClick={() => {
-                  if (step === 0) {
-                    exitToHome();
-                  } else {
-                    navigateTo(step - 1);
-                  }
-                }}
+                onClick={() =>
+                  navigateTo(step === 0 ? -1 : step - 1)
+                }
               >
-                {step === 0
-                  ? '← Salir'
-                  : '← Anterior'}
+                ← Anterior
               </button>
 
               <button
-                className={
-                  validAnswer(q, votes, me.id)
-                    ? 'primary'
-                    : 'skip-button'
-                }
+                type="button"
+                className="primary"
                 disabled={busy}
                 onClick={() => void nextQuestion()}
               >
                 {busy
-                  ? 'Guardando…'
-                  : validAnswer(q, votes, me.id)
-                    ? step === total - 1
-                      ? 'Guardar y revisar →'
-                      : 'Siguiente →'
-                    : 'Saltar pregunta →'}
+                  ? "Guardando…"
+                  : step === total - 1
+                    ? "Revisar votos →"
+                    : votes[q.id]
+                      ? "Siguiente →"
+                      : "Saltar pregunta →"}
               </button>
             </nav>
 
             {count === total && (
               <button
-                className="review-shortcut"
+                type="button"
+                className="back review-shortcut"
                 disabled={busy}
                 onClick={() => navigateTo(total)}
               >
-                Todas las preguntas respondidas.
-                Revisar votación →
+                Revisar todas mis respuestas →
               </button>
             )}
 
             <button
-              className="exit-button"
+              type="button"
+              className="back exit-button"
               disabled={busy}
               onClick={exitToHome}
             >
@@ -1300,112 +1137,80 @@ export default function App() {
             </button>
           </section>
 
+        /* =====================================
+           REVISIÓN FINAL
+        ===================================== */
+
         ) : step === total ? (
-
-          /* REVISIÓN GENERAL */
-
-          <section>
+          <section className="review-screen">
             <p className="eyebrow">
-              REVISIÓN DE VOTACIÓN
+              ÚLTIMO PASO
             </p>
 
-            <h2>
-              {pendingCount > 0
-                ? 'Aún quedan preguntas.'
-                : 'Revisa tus votos.'}
-            </h2>
+            <h2>Revisa tus votos.</h2>
 
             <p className="lead">
-              {me.nombre} · {count}/{total} guardados
+              {me.nombre} · {count}/{total} respondidas
             </p>
 
-            {renderSaveStatus()}
+            <div className="track">
+              <div
+                style={{
+                  width: `${
+                    total ? (count / total) * 100 : 0
+                  }%`,
+                }}
+              />
+            </div>
 
             {pendingCount > 0 && (
               <div className="pending-banner">
                 <strong>
-                  {pendingCount} preguntas pendientes
+                  Tienes {pendingCount} preguntas pendientes.
                 </strong>
 
                 <p>
-                  Debes responder todas las preguntas
-                  antes de finalizar tu votación.
+                  Debes responderlas antes de enviar
+                  tu votación.
                 </p>
 
                 <button
-                  className="primary"
-                  disabled={busy}
+                  type="button"
+                  className="back"
                   onClick={goToFirstPending}
                 >
-                  Continuar preguntas pendientes →
+                  Ir a las preguntas pendientes →
                 </button>
               </div>
             )}
 
-            <div className="question-toolbar">
-              <span>
-                {count}/{total} respondidas
-              </span>
-
-              <button
-                type="button"
-                className="panel-toggle"
-                disabled={busy}
-                aria-expanded={panelOpen}
-                onClick={() =>
-                  setPanelOpen(!panelOpen)
-                }
-              >
-                {panelOpen
-                  ? 'Cerrar panel'
-                  : 'Ver todas las preguntas'}
-              </button>
-            </div>
-
-            {panelOpen && renderQuestionPanel()}
-
             <div className="review">
-              {questions.map((question, i) => {
+              {questions.map((question, index) => {
                 const candidate = members.find(
-                  (m) =>
-                    m.id === savedVotes[question.id]
-                );
-
-                const answered = validAnswer(
-                  question,
-                  savedVotes,
-                  me.id
+                  (member) =>
+                    member.id === savedVotes[question.id]
                 );
 
                 return (
                   <div key={question.id}>
                     <span>
                       <small>
-                        {question.orden}.{' '}
-                        {question.texto}
+                        {question.orden}. {question.texto}
                       </small>
 
-                      <strong
-                        className={
-                          answered
-                            ? ''
-                            : 'pending-answer'
-                        }
-                      >
-                        {answered
-                          ? candidate?.nombre
-                          : 'Sin responder'}
+                      <strong>
+                        {candidate?.nombre ||
+                          "Sin respuesta"}
                       </strong>
                     </span>
 
                     <button
+                      type="button"
                       className="back"
                       disabled={busy}
-                      onClick={() => navigateTo(i)}
+                      onClick={() => navigateTo(index)}
                     >
-                      {answered
-                        ? 'Editar'
-                        : 'Responder'}
+                      {candidate ? "Editar" : "Responder"}
                     </button>
                   </div>
                 );
@@ -1413,6 +1218,7 @@ export default function App() {
             </div>
 
             <button
+              type="button"
               className="primary"
               disabled={
                 busy ||
@@ -1422,14 +1228,13 @@ export default function App() {
               onClick={() => void finish()}
             >
               {busy
-                ? 'Enviando votación…'
-                : pendingCount > 0
-                  ? `Faltan ${pendingCount} preguntas`
-                  : 'Confirmar y enviar voto'}
+                ? "Enviando votación…"
+                : "Confirmar y enviar votación →"}
             </button>
 
             <button
-              className="exit-button"
+              type="button"
+              className="back"
               disabled={busy}
               onClick={exitToHome}
             >
@@ -1437,61 +1242,66 @@ export default function App() {
             </button>
           </section>
 
+        /* =====================================
+           VOTACIÓN COMPLETADA
+        ===================================== */
+
         ) : (
-
-          /* CONFIRMACIÓN FINAL */
-
           <section className="hero">
             <div className="success">✓</div>
 
             <p className="eyebrow">
-              PARTICIPACIÓN COMPLETADA
+              VOTACIÓN COMPLETADA
             </p>
 
             <h2>Voto registrado.</h2>
 
             <p className="lead">
-              Tus respuestas fueron enviadas.
+              Tus respuestas fueron enviadas correctamente.
               Los resultados son privados.
             </p>
 
-            <p className="resume-hint">
-              Tu votación ha sido cerrada
-              definitivamente.
-            </p>
-
             <button
-              className="back"
+              type="button"
+              className="primary"
               onClick={exitToHome}
             >
-              Volver al inicio
+              Volver al inicio →
             </button>
           </section>
         )}
       </main>
 
-      {/* CONFIRMACIÓN DE CAMBIOS SIN GUARDAR */}
+      {/* FOOTER: OCULTO EN LA PORTADA */}
+
+      {step !== -2 && (
+        <footer>
+          <span>PCHS AWARDS</span>
+          <span>VOTACIÓN PRIVADA</span>
+        </footer>
+      )}
+
+      {/* =====================================
+          MODAL DE RESPUESTA SIN GUARDAR
+      ===================================== */}
 
       {navigationTarget !== null && (
         <div className="navigation-overlay">
           <div
-            className="navigation-dialog"
+            className="navigation-modal"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="navigation-title"
+            aria-label="Respuesta sin guardar"
           >
             <p className="eyebrow">
-              CAMBIOS PENDIENTES
+              ANTES DE CONTINUAR
             </p>
 
-            <h3 id="navigation-title">
-              ¿Guardar tu respuesta?
-            </h3>
+            <h3>Tienes una respuesta sin guardar.</h3>
 
             <p>
-              Has seleccionado un candidato,
-              pero todavía no has guardado
-              esta respuesta.
+              Puedes guardarla antes de cambiar de pregunta
+              o continuar sin conservar el último cambio.
             </p>
 
             {error && (
@@ -1500,41 +1310,41 @@ export default function App() {
               </p>
             )}
 
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => void saveAndNavigate()}
-            >
-              {busy
-                ? 'Guardando…'
-                : 'Guardar y continuar'}
-            </button>
+            <div className="navigation-actions">
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={() => void saveAndNavigate()}
+              >
+                {busy
+                  ? "Guardando…"
+                  : "Guardar y continuar"}
+              </button>
 
-            <button
-              className="discard-button"
-              disabled={busy}
-              onClick={discardAndNavigate}
-            >
-              Descartar cambio y continuar
-            </button>
+              <button
+                type="button"
+                className="back"
+                disabled={busy}
+                onClick={discardAndNavigate}
+              >
+                Continuar sin guardar
+              </button>
 
-            <button
-              className="back"
-              disabled={busy}
-              onClick={() =>
-                setNavigationTarget(null)
-              }
-            >
-              Cancelar
-            </button>
+              <button
+                type="button"
+                className="back"
+                disabled={busy}
+                onClick={() =>
+                  setNavigationTarget(null)
+                }
+              >
+                Cancelar
+              </button>
+            </div>
           </div>
         </div>
       )}
-
-      <footer>
-        <span>PCHS AWARDS</span>
-        <span>VOTACIÓN PRIVADA</span>
-      </footer>
     </div>
   );
 }

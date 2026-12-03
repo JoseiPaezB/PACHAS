@@ -1670,3 +1670,511 @@ a:focus-visible {
   margin-inline: auto;
   text-align: center;
 }
+/* =========================================
+   GTA VI — IMMERSIVE HOMEPAGE
+========================================= */
+
+.hero.hero-with-mural {
+  position: relative;
+  isolation: isolate;
+
+  width: 100vw;
+  max-width: none;
+  margin-left: calc(50% - 50vw);
+
+  min-height: 85svh;
+  padding: 70px 24px 45px;
+  box-sizing: border-box;
+
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.hero.hero-with-mural::before {
+  display: none;
+}
+
+.hero-with-mural h1 {
+  text-shadow:
+    0 4px 15px rgba(0, 0, 0, 0.7),
+    0 0 50px rgba(0, 0, 0, 0.35);
+}
+
+.hero-with-mural h1 em {
+  filter: drop-shadow(
+    0 5px 8px rgba(0, 0, 0, 0.5)
+  );
+}
+
+.hero-with-mural .eyebrow,
+.hero-with-mural .lead {
+  color: #fff5ed;
+  text-shadow: 0 2px 12px #100b20;
+}
+
+.hero-with-mural .stats {
+  width: 100%;
+  max-width: 600px;
+  background: rgba(16, 11, 32, 0.45);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  padding: 20px 0;
+}
+
+.hero-with-mural .stats span {
+  color: #fff5ed;
+}
+
+.hero-with-mural .primary {
+  width: 100%;
+  max-width: 600px;
+  justify-content: center;
+  text-align: center;
+}
+
+.hero-with-mural .resume-hint {
+  color: #e1d4ec;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+@media (max-width: 768px) {
+  .hero.hero-with-mural {
+    min-height: 85svh;
+    padding: 45px 20px 30px;
+    background-position: center;
+  }
+
+  .hero-with-mural h1 {
+    font-size: clamp(55px, 12vw, 95px);
+  }
+}
+/* EXTENDER MURAL DETRÁS DEL HEADER */
+
+body:has(.hero-with-mural) header {
+  position: relative;
+  z-index: 10;
+  background: transparent;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.hero.hero-with-mural {
+  margin-top: -120px;
+  padding-top: 190px;
+  min-height: 100svh;
+  background-position: center top;
+}
+
+body:has(.hero-with-mural) .shell {
+  background: transparent;
+}
+
+/* MÓVILES */
+
+@media (max-width: 768px) {
+  .hero.hero-with-mural {
+    margin-top: -100px;
+    padding-top: 145px;
+    min-height: 100svh;
+  }
+}
+/* =========================================
+   MURAL RESPONSIVE — MOBILE EDITION
+========================================= */
+
+@media (max-width: 768px) {
+
+  .hero.hero-with-mural {
+    background-image: none !important;
+    background-color: #100b20;
+
+    position: relative;
+    isolation: isolate;
+
+    margin-top: -100px;
+    padding: calc(100vw * 0.5625 + 35px) 20px 35px;
+
+    min-height: 100svh;
+    justify-content: flex-start;
+  }
+
+  /* Mural completo sin recortes */
+
+  .hero.hero-with-mural::before {
+    display: block;
+    content: "";
+
+    position: absolute;
+    top: 0;
+    left: 0;
+
+    width: 100%;
+    aspect-ratio: 16 / 9;
+
+    background-image: var(--mural-image);
+    background-size: contain;
+    background-position: center top;
+    background-repeat: no-repeat;
+
+    opacity: 0.95;
+
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 80%,
+      transparent 100%
+    );
+
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 80%,
+      transparent 100%
+    );
+
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  /* Ocultar trofeo en móviles */
+
+  .hero-with-mural .orbit {
+    display: none;
+  }
+
+  .hero-with-mural h1 {
+    font-size: clamp(48px, 13vw, 85px);
+    margin: 12px 0;
+  }
+
+  .hero-with-mural .eyebrow {
+    font-size: 10px;
+    letter-spacing: 2px;
+  }
+
+  .hero-with-mural .lead {
+    margin: 12px 0 24px;
+  }
+
+  .hero-with-mural .stats {
+    max-width: 100%;
+    background: rgba(16, 11, 32, 0.35);
+    backdrop-filter: none;
+  }
+
+  .hero-with-mural .primary {
+    font-size: 13px;
+    padding: 18px 12px;
+  }
+
+  .hero-with-mural .resume-hint {
+    font-size: 11px;
+  }
+}
+/* =========================================
+   GTA VI — IMMERSIVE MOBILE
+========================================= */
+
+@media (max-width: 768px) {
+
+  .hero.hero-with-mural {
+    position: relative;
+    isolation: isolate;
+
+    width: 100vw;
+    min-height: 100svh;
+
+    margin-top: -100px;
+    padding: 150px 20px 40px;
+
+    background-image: none !important;
+    background-color: #100b20;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    overflow: hidden;
+  }
+
+  /* Extensión ambiental del cielo */
+
+  .hero.hero-with-mural::before {
+    content: "";
+    display: block;
+    position: absolute;
+    inset: 0;
+
+    background-image:
+      linear-gradient(
+        180deg,
+        rgba(16, 11, 32, 0.15) 0%,
+        rgba(16, 11, 32, 0.35) 45%,
+        #100b20 95%
+      ),
+      var(--mural-image);
+
+    background-size: cover, auto 450%;
+    background-position: center, center top;
+    background-repeat: no-repeat;
+
+    filter: blur(14px);
+    transform: scale(1.1);
+
+    z-index: -2;
+    pointer-events: none;
+  }
+
+  /* Mural completo detrás del título */
+
+  .hero.hero-with-mural::after {
+    content: "";
+    position: absolute;
+
+    left: 0;
+    top: 42%;
+    transform: translateY(-50%);
+
+    width: 100%;
+    aspect-ratio: 16 / 9;
+
+    background-image: var(--mural-image);
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    opacity: 0.80;
+
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      black 12%,
+      black 88%,
+      transparent 100%
+    );
+
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      black 12%,
+      black 88%,
+      transparent 100%
+    );
+
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  /* Contenido superpuesto */
+
+  .hero-with-mural .orbit {
+    display: none;
+  }
+
+  .hero-with-mural h1 {
+    font-size: clamp(48px, 13vw, 85px);
+    margin: 16px 0;
+
+    text-shadow:
+      0 4px 15px rgba(0, 0, 0, 0.85),
+      0 0 35px rgba(0, 0, 0, 0.5);
+  }
+
+  .hero-with-mural .eyebrow {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: #fff5ed;
+  }
+
+  .hero-with-mural .lead {
+    color: #fff5ed;
+    margin: 16px 0 35px;
+  }
+
+  .hero-with-mural .stats {
+    max-width: 100%;
+    background: rgba(16, 11, 32, 0.40);
+    backdrop-filter: blur(5px);
+  }
+
+  .hero-with-mural .primary {
+    font-size: 13px;
+    padding: 18px 12px;
+  }
+
+  .hero-with-mural .resume-hint {
+    font-size: 11px;
+  }
+}
+/* PORTADA SIN HEADER */
+
+body:has(.hero-with-mural) header {
+  display: none;
+}
+
+body:has(.hero-with-mural) .shell {
+  padding-top: 0;
+}
+
+.hero.hero-with-mural {
+  margin-top: 0;
+  padding-top: 40px;
+  min-height: 100svh;
+}
+
+.hero-with-mural h1 {
+  margin-bottom: 32px;
+}
+
+/* AJUSTES PARA MÓVILES */
+
+@media (max-width: 768px) {
+  .hero.hero-with-mural {
+    margin-top: 0;
+    padding: 30px 20px;
+    min-height: 100svh;
+    justify-content: center;
+  }
+
+  .hero.hero-with-mural::after {
+    top: 42%;
+  }
+
+  .hero-with-mural h1 {
+    margin-bottom: 28px;
+  }
+}
+.hero-with-mural .primary {
+  margin-top: 24px;
+}
+
+.hero-with-mural h1 {
+  margin-bottom: 16px;
+}
+
+@media (max-width: 768px) {
+  .hero-with-mural .primary {
+    margin-top: 32px;
+  }
+
+  .hero-with-mural h1 {
+    margin-bottom: 130px;
+  }
+}
+@media (max-width: 768px) {
+
+  body:has(.hero-with-mural),
+  body:has(.hero-with-mural) #root,
+  body:has(.hero-with-mural) .shell {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body:has(.hero-with-mural) main {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  .hero.hero-with-mural {
+    margin: 0 !important;
+    width: 100%;
+    min-height: 100svh;
+    border-radius: 0;
+  }
+
+  .hero.hero-with-mural::before {
+    inset: -20px;
+  }
+}
+/* =========================================
+   GTA VI — SIGN IN CHARACTER
+========================================= */
+
+.identity.identity-with-art {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  min-height: 70svh;
+
+  display: flex;
+  align-items: center;
+
+  padding: 50px 0;
+}
+
+.identity-content {
+  position: relative;
+  z-index: 2;
+  width: 55%;
+  max-width: 480px;
+}
+
+.signin-character {
+  position: absolute;
+  right: -8%;
+  bottom: 0;
+
+  width: 48%;
+  height: auto;
+  max-height: 85svh;
+
+  object-fit: contain;
+  object-position: bottom;
+
+  filter: drop-shadow(
+    0 0 35px rgba(236, 72, 153, 0.18)
+  );
+
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* =========================================
+   MOBILE
+========================================= */
+
+@media (max-width: 768px) {
+
+  .identity.identity-with-art {
+    min-height: 80svh;
+    padding: 25px 0 220px;
+
+    align-items: flex-start;
+    overflow: hidden;
+  }
+
+  .identity-content {
+    width: 100%;
+    max-width: none;
+  }
+
+  .signin-character {
+    right: -15px;
+    bottom: 0;
+
+    width: 48%;
+    max-width: 220px;
+    max-height: 280px;
+
+    opacity: 1;
+  }
+
+  .identity-content form {
+    position: relative;
+    z-index: 3;
+  }
+}
