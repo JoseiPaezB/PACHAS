@@ -1662,3 +1662,11 @@ a:focus-visible {
     transition: none;
   }
 }
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  max-width: 320px;
+  width: 100%;
+  margin-inline: auto;
+  text-align: center;
+}
