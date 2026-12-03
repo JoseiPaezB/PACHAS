@@ -17,9 +17,14 @@ import {
   type Answers,
 } from "./api";
 
-const muralUrl = import.meta.env.VITE_MURAL_URL;
-const introAudioUrl = import.meta.env.VITE_INTRO_AUDIO_URL;
-const signinImageUrl = import.meta.env.VITE_SIGNIN_IMAGE_URL;
+const muralUrl =
+  "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/mural.png";
+
+const introAudioUrl =
+  "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/WhatsApp%20Audio%202026-12-03%20at%202.53.34%20PM.mp4";
+
+const signinImageUrl =
+  "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/Mujer%20rubia%20estilo%20GTA%20con%20gafas.png";
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
 type QuestionFilter = "all" | "answered" | "pending";
