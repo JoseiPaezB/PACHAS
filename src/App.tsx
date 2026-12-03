@@ -959,10 +959,6 @@ export default function App() {
                 Nominados
               </span>
 
-              <span>
-                <strong>01</strong>
-                Voto por persona
-              </span>
             </div>
 
             <button
