@@ -772,7 +772,7 @@ export default function App() {
               exitToHome();
             }}
           >
-            PCHS<span> / AWARDS</span>
+            PACHAS<span> / AWARDS</span>
           </a>
 
           <span className="edition">
@@ -847,7 +847,7 @@ export default function App() {
             <h1>
               EL CENSO
               <br />
-              <em>PCHS.</em>
+              <em>PACHAS.</em>
             </h1>
 
             <button
@@ -1281,7 +1281,7 @@ export default function App() {
 
       {step !== -2 && (
         <footer>
-          <span>PCHS AWARDS</span>
+          <span>PACHAS AWARDS</span>
           <span>VOTACIÓN PRIVADA</span>
         </footer>
       )}
