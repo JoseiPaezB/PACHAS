@@ -1253,6 +1253,11 @@ export default function App() {
 
         ) : (
           <section className="hero">
+            <img
+                src={muralUrl}
+                alt="PCHS 2026"
+                className="completion-mural"
+                />
             <div className="success">✓</div>
 
             <p className="eyebrow">
