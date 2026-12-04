@@ -19,7 +19,7 @@ import {
 } from "./api";
 
 const muralUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/LOSBOYZ.png";
-const introAudioUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/WhatsApp%20Audio%202026-12-03%20at%202.53.34%20PM.mp4";
+const introAudioUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/audios/WhatsApp%20Audio%202026-12-04%20at%202.06.58%20PM.mp4";
 const signinImageUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/Mujer%20rubia%20estilo%20GTA%20con%20gafas.png";
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
