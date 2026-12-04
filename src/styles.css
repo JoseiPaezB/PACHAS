@@ -2071,7 +2071,7 @@ body:has(.hero-with-mural) .shell {
   }
 
   .hero-with-mural h1 {
-    margin-bottom: 130px;
+    margin-bottom: 25px;
   }
 }
 @media (max-width: 768px) {
@@ -2255,4 +2255,18 @@ body:has(.hero-with-mural) .screen {
   .question-progress-stat span {
     font-size: 11px;
   }
+}
+.hero.hero-with-mural h1 em {
+  letter-spacing: -0.04em;
+  display: inline-block;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .hero.hero-with-mural h1 em {
+    font-size: 0.75em;
+  }
+}
+.hero.hero-with-mural .orbit {
+  display: none !important;
 }

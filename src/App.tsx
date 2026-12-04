@@ -8,6 +8,7 @@ import {
 
 import {
   edition,
+  supabase,
   loadCatalog,
   startBallot,
   saveAnswer,
@@ -17,7 +18,7 @@ import {
   type Answers,
 } from "./api";
 
-const muralUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/mural.png";
+const muralUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/LOSBOYZ.png";
 const introAudioUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/WhatsApp%20Audio%202026-12-03%20at%202.53.34%20PM.mp4";
 const signinImageUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/Mujer%20rubia%20estilo%20GTA%20con%20gafas.png";
 
@@ -41,6 +42,30 @@ export default function App() {
   const [error, X] = useState("");
   const [selected, S] = useState("");
   const [ready, R] = useState(false);
+  const [opening, setOpening] = useState<{ at: number; offset: number } | null>(null);
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    let active = true;
+    async function syncOpening() {
+      try {
+        if (!supabase) return;
+        const { data, error } = await supabase.rpc("estado_apertura_censo", { p_edicion: edition });
+        if (error || !data) throw error || new Error("Sin configuración");
+        const at = Date.parse(data.apertura);
+        const server = Date.parse(data.ahora);
+        if (!Number.isFinite(at) || !Number.isFinite(server)) throw new Error("Fecha inválida");
+        if (active) { setOpening({ at, offset: server - Date.now() }); setClock(Date.now()); }
+      } catch { if (active) setOpening(null); }
+    }
+    void syncOpening();
+    const poll = window.setInterval(syncOpening, 15000);
+    const tick = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => { active = false; window.clearInterval(poll); window.clearInterval(tick); };
+  }, []);
+  const remaining = opening ? Math.max(0, Math.ceil((opening.at - clock - opening.offset) / 1000)) : 0;
+  const votingOpen = opening !== null && remaining === 0;
+  const countdown = [Math.floor(remaining / 86400), Math.floor(remaining / 3600) % 24, Math.floor(remaining / 60) % 60, remaining % 60];
+
 
   const [saveStatus, setSaveStatus] =
     useState<SaveStatus>("idle");
@@ -299,6 +324,7 @@ export default function App() {
   // ==========================================
 
   async function enter() {
+    if (!votingOpen) { X("La votación aún no está disponible."); return; }
     if (busy) return;
 
     const member = members.find(
@@ -827,15 +853,11 @@ export default function App() {
               LA VOTACIÓN OFICIAL
             </p>
 
-            <h1>
-              EL CENSO
-              <br />
-              <em>PCHS.</em>
-            </h1>
+            <h1>EL CENSO<br/><em>PACHAS 2026</em></h1>
 
             <button
               className="primary"
-              disabled={!ready || !total}
+              disabled={!ready || !total || !votingOpen}
               onClick={() => {
                 X("");
                 go(-1);
@@ -847,9 +869,19 @@ export default function App() {
               →
             </button>
 
-            <p className="resume-hint">
-              Tu progreso se guarda automáticamente al avanzar.
-            </p>
+            {!votingOpen && (
+              <div style={{ textAlign: "center", margin: "12px auto", color: "#fff5ed", width: "100%", maxWidth: 340 }}>
+                <p style={{ fontSize: 12, margin: "0 0 8px" }}>{opening ? "La votación comienza en" : "Consultando hora de apertura…"}</p>
+                {opening && <>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+                    {countdown.map((value, index) => <div key={index} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                      <strong style={{ fontSize: 26, color: "#ff875c", fontVariantNumeric: "tabular-nums" }}>{String(value).padStart(2, "0")}</strong>
+                      <span style={{ fontSize: 10 }}>{["DÍAS", "HORAS", "MIN", "SEG"][index]}</span>
+                    </div>)}
+                  </div>
+                </>}
+              </div>
+            )}
           </section>
 
         /* =====================================
