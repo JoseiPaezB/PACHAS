@@ -2210,3 +2210,49 @@ body:has(.hero-with-mural) .screen {
     margin-bottom: 20px;
   }
 }
+.question-progress-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 20px 0 24px;
+}
+
+.question-progress-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 6px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+}
+
+.question-progress-stat strong {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff5ed;
+}
+
+.question-progress-stat span {
+  font-size: 12px;
+  font-weight: 500;
+  color: #ad9dbd;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .question-progress-stats {
+    gap: 8px;
+  }
+
+  .question-progress-stat strong {
+    font-size: 24px;
+  }
+
+  .question-progress-stat span {
+    font-size: 11px;
+  }
+}

@@ -17,14 +17,9 @@ import {
   type Answers,
 } from "./api";
 
-const muralUrl =
-  "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/mural.png";
-
-const introAudioUrl =
-  "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/WhatsApp%20Audio%202026-12-03%20at%202.53.34%20PM.mp4";
-
-const signinImageUrl =
-  "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/Mujer%20rubia%20estilo%20GTA%20con%20gafas.png";
+const muralUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/mural.png";
+const introAudioUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/WhatsApp%20Audio%202026-12-03%20at%202.53.34%20PM.mp4";
+const signinImageUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/Mujer%20rubia%20estilo%20GTA%20con%20gafas.png";
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
 type QuestionFilter = "all" | "answered" | "pending";
@@ -609,23 +604,17 @@ export default function App() {
           </button>
         </div>
 
-        <div className="panel-stats">
-          <div>
-            <strong>{count}</strong>
-            <span>Respondidas</span>
-          </div>
-
-          <div>
-            <strong>{pendingCount}</strong>
-            <span>Pendientes</span>
-          </div>
-
-          <div>
-            <strong>
-              {total ? Math.round((count / total) * 100) : 0}%
-            </strong>
-            <span>Completado</span>
-          </div>
+        <div className="panel-stats" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, margin: "20px 0 24px" }}>
+          {[
+            { value: count, label: "Respondidas" },
+            { value: pendingCount, label: "Pendientes" },
+            { value: `${total ? Math.round((count / total) * 100) : 0}%`, label: "Completado" },
+          ].map(({ value, label }) => (
+            <div key={label} style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, padding: "14px 4px", minWidth: 0, background: "rgba(255,255,255,.035)", border: "1px solid rgba(255,255,255,.08)", borderRadius: 12 }}>
+              <strong style={{ fontSize: 24, lineHeight: 1, color: "#fff5ed" }}>{value}</strong>
+              <span style={{ fontSize: 11, color: "#ad9dbd", textAlign: "center" }}>{label}</span>
+            </div>
+          ))}
         </div>
 
         <div className="question-grid">
@@ -651,12 +640,6 @@ export default function App() {
               </button>
             );
           })}
-        </div>
-
-        <div className="question-legend">
-          <span>Respondida</span>
-          <span>Pendiente</span>
-          <span>Actual</span>
         </div>
 
         <div className="question-filters">
@@ -772,7 +755,7 @@ export default function App() {
               exitToHome();
             }}
           >
-            PACHAS<span> / AWARDS</span>
+            PCHS<span> / AWARDS</span>
           </a>
 
           <span className="edition">
@@ -847,7 +830,7 @@ export default function App() {
             <h1>
               EL CENSO
               <br />
-              <em>PACHAS.</em>
+              <em>PCHS.</em>
             </h1>
 
             <button
@@ -1253,11 +1236,7 @@ export default function App() {
 
         ) : (
           <section className="hero">
-            <img
-                src={muralUrl}
-                alt="PCHS 2026"
-                className="completion-mural"
-                />
+            <img src={muralUrl} alt="PCHS 2026" className="completion-mural" style={{ width: "100%", maxWidth: 1000, height: "auto" }} />
             <div className="success">✓</div>
 
             <p className="eyebrow">
@@ -1286,7 +1265,7 @@ export default function App() {
 
       {step !== -2 && (
         <footer>
-          <span>PACHAS AWARDS</span>
+          <span>PCHS AWARDS</span>
           <span>VOTACIÓN PRIVADA</span>
         </footer>
       )}
