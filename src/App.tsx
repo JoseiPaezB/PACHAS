@@ -18,7 +18,7 @@ import {
   type Answers,
 } from "./api";
 
-const muralUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/LOSBOYZ.png";
+const muralUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/BOYZ.png";
 const introAudioUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/audios/WhatsApp%20Audio%202026-12-04%20at%202.06.58%20PM.mp4";
 const signinImageUrl = "https://zghufrypduaiedahlqjw.supabase.co/storage/v1/object/public/mural/Mujer%20rubia%20estilo%20GTA%20con%20gafas.png";
 
