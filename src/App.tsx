@@ -271,6 +271,12 @@ export default function App() {
 
   const total = questions.length;
   const q = questions[step];
+  const awardTheme = me && q
+    ? /^MVP\b/i.test(q.texto) ? "mvp"
+    : /^LVP\b/i.test(q.texto) ? "lvp"
+    : /^(MVD|LVD|MIP|BLACKIE|WHITIE)\b/i.test(q.texto) || q.categoria.toLowerCase() === "awards" ? "special"
+    : null
+    : null;
 
   function validOptions(question: Question) {
     return members.filter(
@@ -833,7 +839,14 @@ export default function App() {
   // ==========================================
 
   return (
-    <div className="shell">
+    <div className={`shell${awardTheme ? ` award-theme award-${awardTheme}` : ""}`}>
+      {awardTheme && (
+        <div key={awardTheme} className="award-ambient" aria-hidden="true">
+          {awardTheme === "mvp" && Array.from({ length: 18 }, (_, i) => (
+            <i key={i} style={{ left: `${(i * 37 + 7) % 100}%`, top: `${(i * 23 + 11) % 100}%`, animationDelay: `${-(i % 7)}s`, animationDuration: `${6 + i % 5}s` }} />
+          ))}
+        </div>
+      )}
 
       {/* HEADER: OCULTO EN LA PORTADA */}
 
