@@ -30,6 +30,56 @@ const message = (e: unknown) =>
     ? String(e.message)
     : "Error de conexión";
 
+const memberOrder = [13, 2, 15, 5, 6, 1, 10, 12, 11, 8, 14, 3, 16, 9, 7, 4];
+const memberColors: Record<number, string> = {13: "#FDE8D7", 2: "#F8DCC5", 15: "#F3D4BB", 5: "#EFCBAF", 6: "#EBC2A0", 1: "#E6BA96", 10: "#E0B18B", 12: "#DAA981", 11: "#D5A078", 8: "#CF986E", 14: "#A36B43", 3: "#905735", 16: "#7D482D", 9: "#693B25", 7: "#502B1B", 4: "#321B12"};
+
+function MemberDropdown({ members, selected, disabled, onChange }: {
+  members: Member[]; selected: string; disabled: boolean; onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const ordered = [...members].sort((a, b) => {
+    const rank = (id: number) => { const i = memberOrder.indexOf(id); return i < 0 ? 999 : i; };
+    return rank(a.id) - rank(b.id);
+  });
+  const current = ordered.find(m => String(m.id) === selected);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  return <div className="member-dropdown" ref={root} onBlur={e => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
+  }} onKeyDown={e => {
+    if (e.key === "Escape" && open) { e.preventDefault(); setOpen(false); trigger.current?.focus(); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) { setOpen(true); return; }
+      const options = Array.from(root.current?.querySelectorAll<HTMLButtonElement>(".member-option") ?? []);
+      const index = options.indexOf(document.activeElement as HTMLButtonElement);
+      const next = index < 0 ? (e.key === "ArrowDown" ? 0 : options.length - 1) : (index + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+      options[next]?.focus();
+    }
+  }}>
+    <span id="member-label" className="member-label">Tu nombre</span>
+    <button ref={trigger} type="button" className="member-trigger" disabled={disabled} aria-expanded={open} aria-controls="member-options" aria-labelledby="member-label member-value" onClick={() => setOpen(v => !v)}>
+      {current && <span className="member-swatch" aria-hidden="true" style={{backgroundColor: memberColors[current.id] ?? "#777"}} />}
+      <span id="member-value">{current?.nombre ?? "Selecciona tu nombre"}</span>
+      <span className="member-chevron" aria-hidden="true">⌄</span>
+    </button>
+    {open && <div id="member-options" className="member-options" role="group" aria-labelledby="member-label">
+      {ordered.map(member => <button type="button" key={member.id} className="member-option" aria-pressed={String(member.id) === selected} onClick={() => { onChange(String(member.id)); setOpen(false); trigger.current?.focus(); }}>
+        <span className="member-swatch" aria-hidden="true" style={{backgroundColor: memberColors[member.id] ?? "#777"}} />
+        <span>{member.nombre}</span>
+        {String(member.id) === selected && <span className="member-check" aria-hidden="true">✓</span>}
+      </button>)}
+    </div>}
+  </div>;
+}
+
 export default function App() {
   const [step, go] = useState(-2);
   const [members, M] = useState<Member[]>([]);
@@ -935,32 +985,7 @@ export default function App() {
                 void enter();
               }}
             >
-              <label>
-                Tu nombre
-
-                <select
-                  required
-                  value={selected}
-                  disabled={busy}
-                  onChange={(event) => {
-                    S(event.target.value);
-                    X("");
-                  }}
-                >
-                  <option value="">
-                    Selecciona tu nombre
-                  </option>
-
-                  {members.map((member) => (
-                    <option
-                      key={member.id}
-                      value={String(member.id)}
-                    >
-                      {member.nombre}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <MemberDropdown members={members} selected={selected} disabled={busy} onChange={value => { S(value); X(""); }} />
 
               <label>
                 Correo electrónico

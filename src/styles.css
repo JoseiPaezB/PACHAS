@@ -2270,3 +2270,17 @@ body:has(.hero-with-mural) .screen {
 .hero.hero-with-mural .orbit {
   display: none !important;
 }
+/* PCHS — selector personalizado de integrantes */
+.member-dropdown { position: relative; display: grid; gap: 10px; min-width: 0; z-index: 5; }
+.member-label { font-size: 14px; font-weight: 700; }
+.member-dropdown .member-trigger, .member-dropdown .member-option { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; color: #fff5ed; font: inherit; }
+.member-dropdown .member-trigger { min-height: 52px; padding: 13px 15px; border: 1px solid #674660; border-radius: 12px; background: #24182f; }
+.member-dropdown .member-chevron { margin-left: auto; color: #ff875c; font-size: 22px; line-height: 1; }
+.member-trigger[aria-expanded="true"] .member-chevron { transform: rotate(180deg); }
+.member-dropdown .member-options { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 20; max-height: min(320px, 42vh); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid #674660; border-radius: 12px; background: #24182f; box-shadow: 0 12px 30px #0008; scrollbar-width: thin; scrollbar-color: #78516e #24182f; animation: member-open .15s ease-out; }
+.member-dropdown .member-option { min-height: 44px; padding: 10px 12px; border: 0; border-radius: 7px; background: transparent; }
+.member-dropdown .member-option:hover, .member-dropdown .member-option:focus-visible, .member-dropdown .member-option[aria-pressed="true"] { background: #483047; }
+.member-dropdown .member-swatch { display: inline-block; flex: 0 0 36px; width: 36px; height: 20px; border: 1px solid #ffffff35; border-radius: 3px; }
+.member-dropdown .member-check { margin-left: auto; color: #ff875c; }
+@keyframes member-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+
