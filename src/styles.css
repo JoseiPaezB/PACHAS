@@ -2317,6 +2317,57 @@ body:has(.hero-with-mural) .screen {
   .award-ambient::before { animation: none !important; opacity: .8; }
   .award-ambient::after, .award-ambient i { display: none; }
 }
+/* PCHS — HEADER & FOOTER AWARD GLOW */
+
+.shell.award-theme > header,
+.shell.award-theme > footer {
+  position: relative;
+  border-color: rgba(var(--award-rgb), .8);
+
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(var(--award-rgb), .12),
+    transparent
+  );
+
+  animation: award-edge-glow 3s ease-in-out infinite alternate;
+}
+
+.award-theme header .brand,
+.award-theme header .brand span,
+.award-theme header .edition,
+.award-theme footer {
+  color: rgb(var(--award-rgb));
+
+  text-shadow:
+    0 0 8px rgba(var(--award-rgb), .65),
+    0 0 20px rgba(var(--award-rgb), .35);
+}
+
+.award-theme header .sound-toggle {
+  border-color: rgba(var(--award-rgb), .7);
+  box-shadow: 0 0 15px rgba(var(--award-rgb), .3);
+}
+
+@keyframes award-edge-glow {
+  from {
+    box-shadow: 0 0 12px rgba(var(--award-rgb), .15);
+  }
+
+  to {
+    box-shadow:
+      0 0 35px rgba(var(--award-rgb), .45),
+      inset 0 0 25px rgba(var(--award-rgb), .12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell.award-theme > header,
+  .shell.award-theme > footer {
+    animation: none !important;
+  }
+}
 
 
 
