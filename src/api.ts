@@ -36,9 +36,10 @@ export type Question = {
   categoria: string;
   permite_autovoto: boolean;
   candidatos_permitidos: number[] | null;
+  cantidad_selecciones: number;
 };
 
-export type Answers = Record<number, number>;
+export type Answers = Record<number, number[]>;
 
 export type Draft = {
   success: boolean;
@@ -72,7 +73,7 @@ export async function loadCatalog() {
     s
       .from('preguntas')
       .select(
-        'id,orden,texto,categoria,permite_autovoto,candidatos_permitidos'
+        'id,orden,texto,categoria,permite_autovoto,candidatos_permitidos,cantidad_selecciones'
       )
       .eq('edicion', edition)
       .eq('activa', true)
@@ -118,7 +119,7 @@ export async function saveAnswer(
   memberId: number,
   email: string,
   questionId: number,
-  candidateId: number
+  candidateIds: number[]
 ): Promise<Draft> {
   const { data, error } = await client().rpc(
     'guardar_respuesta',
@@ -127,7 +128,7 @@ export async function saveAnswer(
       p_email: email.trim().toLowerCase(),
       p_edicion: edition,
       p_pregunta_id: questionId,
-      p_candidato_id: candidateId,
+      p_candidatos: candidateIds,
     }
   );
 

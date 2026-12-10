@@ -55,6 +55,11 @@ export type QuestionResult = {
   ganador: boolean;
 };
 
+export type QuestionConfig = {
+  id: number;
+  cantidad_selecciones: number;
+};
+
 // ==========================================
 // AUTENTICACIÓN
 // ==========================================
@@ -145,15 +150,31 @@ export async function getQuestionResults():
   return (data || []) as QuestionResult[];
 }
 
+export async function getQuestionConfig():
+  Promise<QuestionConfig[]> {
+
+  const { data, error } = await adminSupabase
+    .from("preguntas")
+    .select("id,cantidad_selecciones")
+    .eq("edicion", edition)
+    .eq("activa", true);
+
+  if (error) throw error;
+
+  return (data || []) as QuestionConfig[];
+}
+
 export async function loadAdminDashboard() {
-  const [summary, results] = await Promise.all([
+  const [summary, results, questionConfig] = await Promise.all([
     getCensusSummary(),
     getQuestionResults(),
+    getQuestionConfig(),
   ]);
 
   return {
     summary,
     results,
+    questionConfig,
     updatedAt: new Date().toISOString(),
   };
 }

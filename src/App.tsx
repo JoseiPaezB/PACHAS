@@ -240,9 +240,11 @@ export default function App() {
     question: Question,
     answers: Answers
   ) {
-    return validOptions(question).some(
-      (member) => member.id === answers[question.id]
-    );
+    const ids = answers[question.id] ?? [];
+    const required = question.cantidad_selecciones;
+    const allowed = validOptions(question).map(member => member.id);
+    return ids.length === required && new Set(ids).size === required &&
+      ids.every(id => allowed.includes(id));
   }
 
   const count = questions.filter((question) =>
@@ -251,13 +253,17 @@ export default function App() {
 
   const pendingCount = total - count;
 
+  function sameAnswer(a: number[] = [], b: number[] = []) {
+    return a.length === b.length && a.every(id => b.includes(id));
+  }
+
   const currentUnsaved = Boolean(
-    q && votes[q.id] !== savedVotes[q.id]
+    q && !sameAnswer(votes[q.id], savedVotes[q.id])
   );
 
   const hasUnsavedChanges = questions.some(
     (question) =>
-      votes[question.id] !== savedVotes[question.id]
+      !sameAnswer(votes[question.id], savedVotes[question.id])
   );
 
   useEffect(() => {
@@ -308,15 +314,17 @@ export default function App() {
   function selectCandidate(member: Member) {
     if (!q || busy) return;
 
-    V((previous) => ({
-      ...previous,
-      [q.id]: member.id,
-    }));
-
+    const current = votes[q.id] ?? [];
+    let next: number[];
+    if (q.cantidad_selecciones === 1) next = [member.id];
+    else if (current.includes(member.id)) next = current.filter(id => id !== member.id);
+    else if (current.length < q.cantidad_selecciones) next = [...current, member.id];
+    else { X("Deselecciona un integrante antes de elegir otro."); return; }
+    V(previous => ({ ...previous, [q.id]: next }));
     X("");
     setSaveStatus("idle");
-
-    playMemberAudio(member);
+    if (next.includes(member.id)) playMemberAudio(member);
+    else stopAudio();
   }
 
   // ==========================================
@@ -366,7 +374,14 @@ export default function App() {
       setResumed(Object.keys(answers).length > 0);
 
       const firstPending = questions.findIndex(
-        (question) => !answers[question.id]
+        (question) => {
+          const ids = answers[question.id] ?? [];
+          return ids.length !== question.cantidad_selecciones ||
+            new Set(ids).size !== ids.length || ids.some(id =>
+              !members.some(m => m.id === id) ||
+              (question.candidatos_permitidos !== null && !question.candidatos_permitidos.includes(id)) ||
+              (!question.permite_autovoto && id === member.id));
+        }
       );
 
       go(firstPending === -1 ? total : firstPending);
@@ -384,10 +399,10 @@ export default function App() {
   async function persistCurrentAnswer() {
     if (!me || !q) return false;
 
-    const candidateId = votes[q.id];
+    const candidateIds = votes[q.id] ?? [];
 
-    if (!candidateId || !validAnswer(q, votes)) {
-      X("Selecciona un candidato válido.");
+    if (!validAnswer(q, votes)) {
+      X(`Debes seleccionar exactamente ${q.cantidad_selecciones} integrante(s).`);
       return false;
     }
 
@@ -402,7 +417,7 @@ export default function App() {
         me.id,
         sessionEmail,
         q.id,
-        candidateId
+        candidateIds
       );
 
       const answers = draft.respuestas || {};
@@ -473,7 +488,7 @@ export default function App() {
   async function nextQuestion() {
     if (busy || !q) return;
 
-    if (votes[q.id]) {
+    if ((votes[q.id] ?? []).length > 0 || currentUnsaved) {
       const success = await persistCurrentAnswer();
 
       if (!success) return;
@@ -612,6 +627,10 @@ export default function App() {
       return true;
     });
 
+  function answerNames(question: Question, answers: Answers) {
+    return (answers[question.id] ?? []).map(id => members.find(m => m.id === id)?.nombre).filter(Boolean).join(" y ");
+  }
+
   function renderQuestionPanel() {
     return (
       <div className="question-panel">
@@ -703,10 +722,7 @@ export default function App() {
         <div className="question-list">
           {filteredQuestions.map(
             ({ question, index, answered }) => {
-              const candidate = members.find(
-                (member) =>
-                  member.id === savedVotes[question.id]
-              );
+              const candidateNames = answerNames(question, savedVotes);
 
               return (
                 <button
@@ -729,7 +745,7 @@ export default function App() {
 
                     <small>
                       {answered
-                        ? candidate?.nombre
+                        ? candidateNames
                         : "Sin responder"}
                     </small>
                   </span>
@@ -882,6 +898,9 @@ export default function App() {
                 </>}
               </div>
             )}
+            <p className="resume-hint">
+              Tu progreso se guarda automáticamente al avanzar.
+            </p>
           </section>
 
         /* =====================================
@@ -1002,8 +1021,8 @@ export default function App() {
         ) : q ? (
           <section
             className={
-              q.categoria === "MVP" ||
-              q.categoria === "LVP"
+              q.texto.startsWith("MVP —") ||
+              q.texto.startsWith("LVP —")
                 ? "final-round"
                 : ""
             }
@@ -1059,9 +1078,14 @@ export default function App() {
             <h2>{q.texto}</h2>
 
             <p className="muted">
-              Selecciona a un candidato · {count} de {total}
-              {" "}respondidas
+              {q.cantidad_selecciones === 2 ? "Selecciona a dos integrantes" : "Selecciona a un candidato"}
+              {" · "}{count} de {total} respondidas
             </p>
+            {q.cantidad_selecciones === 2 && (
+              <div style={{ margin: "12px 0 20px", padding: "12px 16px", borderRadius: 12, background: "rgba(255,135,92,.08)", border: "1px solid rgba(255,135,92,.3)", color: "#ff875c", fontWeight: 600, textAlign: "center" }}>
+                {(votes[q.id] ?? []).length} / 2 seleccionados
+              </div>
+            )}
 
             <div className="candidates">
               {validOptions(q).map((member) => (
@@ -1070,12 +1094,12 @@ export default function App() {
                   key={member.id}
                   disabled={busy}
                   aria-pressed={
-                    votes[q.id] === member.id
+                    (votes[q.id] ?? []).includes(member.id)
                   }
                   className={
                     "candidate " +
                     (
-                      votes[q.id] === member.id
+                      (votes[q.id] ?? []).includes(member.id)
                         ? "selected"
                         : ""
                     )
@@ -1100,7 +1124,7 @@ export default function App() {
                   <strong>{member.nombre}</strong>
 
                   <span className="check">
-                    {votes[q.id] === member.id
+                    {(votes[q.id] ?? []).includes(member.id)
                       ? "✓"
                       : "○"}
                   </span>
@@ -1123,14 +1147,14 @@ export default function App() {
               <button
                 type="button"
                 className="primary"
-                disabled={busy}
+                disabled={busy || (currentUnsaved && !validAnswer(q, votes))}
                 onClick={() => void nextQuestion()}
               >
                 {busy
                   ? "Guardando…"
                   : step === total - 1
                     ? "Revisar votos →"
-                    : votes[q.id]
+                    : (votes[q.id] ?? []).length > 0
                       ? "Siguiente →"
                       : "Saltar pregunta →"}
               </button>
@@ -1206,10 +1230,7 @@ export default function App() {
 
             <div className="review">
               {questions.map((question, index) => {
-                const candidate = members.find(
-                  (member) =>
-                    member.id === savedVotes[question.id]
-                );
+                const candidateNames = answerNames(question, savedVotes);
 
                 return (
                   <div key={question.id}>
@@ -1219,7 +1240,7 @@ export default function App() {
                       </small>
 
                       <strong>
-                        {candidate?.nombre ||
+                        {candidateNames ||
                           "Sin respuesta"}
                       </strong>
                     </span>
@@ -1230,7 +1251,7 @@ export default function App() {
                       disabled={busy}
                       onClick={() => navigateTo(index)}
                     >
-                      {candidate ? "Editar" : "Responder"}
+                      {candidateNames ? "Editar" : "Responder"}
                     </button>
                   </div>
                 );
@@ -1335,7 +1356,7 @@ export default function App() {
               <button
                 type="button"
                 className="primary"
-                disabled={busy}
+                disabled={busy || !q || !validAnswer(q, votes)}
                 onClick={() => void saveAndNavigate()}
               >
                 {busy

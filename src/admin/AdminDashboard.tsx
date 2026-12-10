@@ -16,6 +16,7 @@ import {
 import { loadAdminDashboard } from "./adminApi";
 import type {
   CensusSummary,
+  QuestionConfig,
   QuestionResult,
 } from "./adminApi";
 
@@ -31,6 +32,7 @@ type QuestionGroup = {
   order: number;
   text: string;
   category: string;
+  selections: number;
   total: number;
   rows: QuestionResult[];
 };
@@ -137,6 +139,7 @@ export default function AdminDashboard() {
 
   const [tab, setTab] = useState<Tab>("overview");
   const [summary, setSummary] = useState<CensusSummary | null>(null);
+  const [questionConfig, setQuestionConfig] = useState<QuestionConfig[]>([]);
   const [results, setResults] = useState<QuestionResult[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -165,6 +168,7 @@ export default function AdminDashboard() {
 
       setSummary(data.summary);
       setResults(data.results);
+      setQuestionConfig(data.questionConfig);
       setUpdatedAt(data.updatedAt);
       setError("");
     } catch (err) {
@@ -211,6 +215,7 @@ export default function AdminDashboard() {
           order: row.orden,
           text: row.pregunta,
           category: row.categoria,
+          selections: questionConfig.find(q => q.id === row.pregunta_id)?.cantidad_selecciones ?? 1,
           total: Number(row.total_votos),
           rows: [],
         });
@@ -237,7 +242,7 @@ export default function AdminDashboard() {
         ),
       }))
       .sort((a, b) => a.order - b.order);
-  }, [results]);
+  }, [results, questionConfig]);
 
   const selected =
     questions.find((q) => q.id === selectedId) ||
@@ -251,8 +256,8 @@ export default function AdminDashboard() {
     selected?.rows.filter((r) => r.ganador) || [];
 
   const margin =
-    selected && selected.rows.length > 1 && selected.total > 0
-      ? selected.rows[0].votos - selected.rows[1].votos
+    selected && selected.rows.length > selected.selections && selected.total > 0
+      ? selected.rows[selected.selections - 1].votos - selected.rows[selected.selections].votos
       : 0;
 
   const ranking = useMemo(() => {
@@ -289,8 +294,12 @@ export default function AdminDashboard() {
 
       if (votes > 0) {
         if (row.ganador) member.first++;
-        else if (Number(row.posicion) === 2) member.second++;
-        else if (Number(row.posicion) === 3) member.third++;
+        else {
+          const ranks = [...new Set(results.filter(r => r.pregunta_id === row.pregunta_id && !r.ganador && Number(r.votos) > 0).map(r => Number(r.posicion)))].sort((a,b) => a-b);
+          const place = ranks.indexOf(Number(row.posicion));
+          if (place === 0) member.second++;
+          else if (place === 1) member.third++;
+        }
       }
     }
 
@@ -379,7 +388,9 @@ export default function AdminDashboard() {
         "Candidato",
         "Votos",
         "Total",
-        "Porcentaje",
+        "Porcentaje de votos",
+        "Porcentaje de participantes",
+        "Selecciones por participante",
         "Posicion",
         "Ganador",
       ],
@@ -391,6 +402,8 @@ export default function AdminDashboard() {
         r.votos,
         r.total_votos,
         r.porcentaje,
+        percent(Number(r.votos), Number(r.total_votos) / (questionConfig.find(q => q.id === r.pregunta_id)?.cantidad_selecciones ?? 1)).toFixed(2),
+        questionConfig.find(q => q.id === r.pregunta_id)?.cantidad_selecciones ?? 1,
         r.posicion,
         r.ganador ? "Si" : "No",
       ]),
@@ -454,9 +467,13 @@ export default function AdminDashboard() {
     summary.total_integrantes
   );
 
-  const ties = questions.filter(
-    (q) => q.rows.filter((r) => r.ganador).length > 1
-  ).length;
+  const votesPerBallot = questionConfig.reduce((sum, q) => sum + q.cantidad_selecciones, 0);
+  const doubles = questionConfig.filter(q => q.cantidad_selecciones === 2).length;
+  const hasTie = (q: QuestionGroup) => {
+    const leaders = q.rows.filter(r => r.ganador);
+    return leaders.some((r, i) => leaders.slice(i + 1).some(other => other.votos === r.votos));
+  };
+  const ties = questions.filter(hasTie).length;
 
   return (
     <div className="ad-container">
@@ -550,19 +567,20 @@ export default function AdminDashboard() {
 
             <Metric
               label="Votos registrados"
-              value={summary.total_votos}
-              detail="Solo votaciones finalizadas"
+              value={`${summary.total_votos}/${summary.total_integrantes * votesPerBallot}`}
+              detail={`${votesPerBallot} votos por participante · Solo finalizadas`}
             />
 
             <Metric
               label="Preguntas"
               value={summary.total_preguntas}
+              detail={`${summary.total_preguntas - doubles} individuales · ${doubles} dobles`}
             />
 
             <Metric
               label="Preguntas con empate"
               value={ties}
-              detail="Primer lugar compartido"
+              detail="Empates entre ganadores"
             />
           </div>
 
@@ -613,7 +631,7 @@ export default function AdminDashboard() {
                   <tr>
                     <th>#</th>
                     <th>Pregunta</th>
-                    <th>Primer lugar</th>
+                    <th>Ganadores</th>
                     <th>Votos</th>
                     <th>%</th>
                     <th></th>
@@ -629,18 +647,18 @@ export default function AdminDashboard() {
                     return (
                       <tr key={q.id}>
                         <td>{q.order}</td>
-                        <td>{q.text}</td>
+                        <td>{q.text}{q.selections > 1 && <small className="ad-tag">Doble</small>}</td>
                         <td className="ad-highlight">
                           {leaders.map((r) => r.candidato).join(", ") ||
                             "Sin votos"}
 
-                          {leaders.length > 1 && (
+                          {hasTie(q) && (
                             <small className="ad-tag">Empate</small>
                           )}
                         </td>
-                        <td>{leaders[0]?.votos || 0}</td>
+                        <td>{leaders.map(r => r.votos).join(" / ") || "0"}</td>
                         <td>
-                          {leaders[0]?.porcentaje.toFixed(1) || "0"}%
+                          {leaders.map(r => `${r.porcentaje.toFixed(1)}%`).join(" / ") || "0%"}
                         </td>
                         <td>
                           <button
@@ -700,7 +718,7 @@ export default function AdminDashboard() {
             <p className="admin-eyebrow">
               PREGUNTA {selected.order} DE {summary.total_preguntas}
               {" · "}
-              {selected.category}
+              {selected.category} · {selected.selections === 2 ? "SELECCIÓN DOBLE" : "SELECCIÓN INDIVIDUAL"}
             </p>
 
             <h2 className="ad-question-title">
@@ -723,9 +741,7 @@ export default function AdminDashboard() {
                   key={winner.candidato_id}
                 >
                   <p className="admin-eyebrow">
-                    {winners.length > 1
-                      ? "PRIMER LUGAR COMPARTIDO"
-                      : "PRIMER LUGAR PROVISIONAL"}
+                    {selected.selections > 1 ? "GANADOR" : winners.length > 1 ? "PRIMER LUGAR COMPARTIDO" : "PRIMER LUGAR"}
                   </p>
 
                   <Avatar
@@ -741,7 +757,7 @@ export default function AdminDashboard() {
                   </strong>
 
                   <span>
-                    {winner.porcentaje.toFixed(1)}%
+                    {winner.porcentaje.toFixed(1)}% de votos · {percent(winner.votos, selected.total / selected.selections).toFixed(1)}% de participantes
                   </span>
                 </div>
               ))
@@ -756,6 +772,7 @@ export default function AdminDashboard() {
             <Metric
               label="Votos de la pregunta"
               value={selected.total}
+              detail={`${selected.total / selected.selections} participantes · ${selected.selections} selecciones por persona`}
             />
 
             <Metric
@@ -764,14 +781,14 @@ export default function AdminDashboard() {
             />
 
             <Metric
-              label="Ventaja sobre segundo"
+              label={selected.selections === 2 ? "Ventaja del segundo sobre tercero" : "Ventaja sobre segundo"}
               value={
                 selected.total === 0 ||
-                selected.rows.length < 2
+                selected.rows.length <= selected.selections
                   ? "—"
                   : `${margin} votos`
               }
-              detail={winners.length > 1 ? "Empate" : undefined}
+              detail={hasTie(selected) ? "Empate entre ganadores" : undefined}
             />
           </div>
 
@@ -836,7 +853,7 @@ export default function AdminDashboard() {
             </div>
 
             <div className="ad-card">
-              <h2>Participación porcentual</h2>
+              <h2>Porcentaje del total de votos</h2>
 
               {selected.total > 0 ? (
                 <>
@@ -908,7 +925,8 @@ export default function AdminDashboard() {
                     <th>Posición</th>
                     <th>Candidato</th>
                     <th>Votos</th>
-                    <th>Porcentaje</th>
+                    <th>% de votos</th>
+                    <th>% de participantes</th>
                     <th>Distribución</th>
                   </tr>
                 </thead>
@@ -934,6 +952,7 @@ export default function AdminDashboard() {
 
                       <td>{row.votos}</td>
                       <td>{row.porcentaje.toFixed(2)}%</td>
+                      <td>{percent(row.votos, selected.total / selected.selections).toFixed(2)}%</td>
                       <td>
                         <Progress value={row.porcentaje} />
                       </td>
@@ -1086,7 +1105,7 @@ export default function AdminDashboard() {
             <h2>Medallero general</h2>
 
             <p className="ad-muted">
-              Los premios compartidos cuentan para cada ganador.
+              Cada ganador oficial suma un primer lugar, incluidos los dos ganadores de preguntas dobles.
             </p>
 
             <div className="ad-table-wrap">
@@ -1155,7 +1174,7 @@ export default function AdminDashboard() {
           </div>
 
           <div className="ad-award-content">
-            <p className="admin-eyebrow">PACHS AWARDS 2026</p>
+            <p className="admin-eyebrow">PCHS AWARDS 2026</p>
 
             <span className="ad-muted">
               CATEGORÍA {awardQuestion.order} DE {summary.total_preguntas}
@@ -1194,7 +1213,7 @@ export default function AdminDashboard() {
               className="ad-button ad-accent ad-reveal"
               onClick={() => setReveal(!reveal)}
             >
-              {reveal ? "Ocultar resultado" : "Revelar ganador"}
+              {reveal ? "Ocultar resultado" : "Revelar resultado"}
             </button>
 
             {completed < summary.total_integrantes && (
